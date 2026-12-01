@@ -1,0 +1,84 @@
+"""
+Part 1.2 - Dimensionality reduction of the 64-D digits data to 2-D
+Five UNSUPERVISED methods (the assignment requires at least 4):
+  PCA, Kernel PCA (RBF), Isomap, Locally Linear Embedding (LLE), t-SNE
+(plus MDS and Spectral Embedding are easy to add - see METHODS dict)
+
+Each digit (0-9) always gets the same colour in every plot.
+Labels are used ONLY for colouring, never for fitting.
+
+Requires: numpy, matplotlib, scikit-learn
+Run:      python part1_2_dimensionality_reduction.py
+"""
+import os, time
+import numpy as np
+import matplotlib
+import matplotlib.pyplot as plt
+from sklearn.datasets import load_digits
+from sklearn.decomposition import PCA, KernelPCA
+from sklearn.manifold import Isomap, LocallyLinearEmbedding, TSNE
+
+os.makedirs("outputs", exist_ok=True)
+
+# %% Load data
+digits = load_digits()
+X, y = digits.data, digits.target
+print("Input shape:", X.shape, "-> reducing 64 dimensions to 2")
+
+# %% Define the five methods
+METHODS = {
+    "PCA": PCA(n_components=2, random_state=0),
+    "Kernel PCA (RBF)": KernelPCA(n_components=2, kernel="rbf", gamma=0.001, random_state=0),
+    "Isomap": Isomap(n_neighbors=10, n_components=2),
+    "LLE": LocallyLinearEmbedding(n_neighbors=15, n_components=2, random_state=0),
+    "t-SNE": TSNE(n_components=2, perplexity=30, init="pca", learning_rate="auto", random_state=0),
+}
+
+# %% Fit every method (t-SNE is the slowest)
+cmap = plt.get_cmap("tab10")          # 10 distinct colours, one per digit
+results = {}
+for name, model in METHODS.items():
+    t0 = time.time()
+    results[name] = model.fit_transform(X)
+    print(f"{name:18s} done in {time.time() - t0:5.1f}s")
+
+
+# %% Plot: one figure per method
+def draw(ax, emb, title):
+    for d in range(10):
+        m = y == d
+        ax.scatter(emb[m, 0], emb[m, 1], s=10, color=cmap(d), label=str(d))
+    ax.set_title(title)
+    ax.set_xticks([])
+    ax.set_yticks([])
+
+
+# One figure per method
+for name, emb in results.items():
+    fig, ax = plt.subplots(figsize=(6, 5))
+    draw(ax, emb, name)
+    ax.legend(title="Digit", markerscale=2, bbox_to_anchor=(1.02, 1), loc="upper left")
+    plt.tight_layout()
+    fname = "outputs/part1_2_" + name.split()[0].lower().replace("-", "") + ".png"
+    plt.savefig(fname, dpi=120)
+    plt.show()
+
+# %% Combined comparison figure
+fig, axes = plt.subplots(2, 3, figsize=(15, 9))
+for ax, (name, emb) in zip(axes.ravel(), results.items()):
+    draw(ax, emb, name)
+axes.ravel()[-1].axis("off")
+handles, labels = axes.ravel()[0].get_legend_handles_labels()
+axes.ravel()[-1].legend(handles, labels, title="Digit", loc="center", ncol=2, markerscale=3)
+plt.suptitle("64-D digits projected to 2-D (colour = true digit)", fontsize=14)
+plt.tight_layout()
+plt.savefig("outputs/part1_2_all_methods.png", dpi=120)
+plt.show()
+
+# %% Silhouette scores
+# A simple, objective separation score to back up the visual discussion:
+# silhouette score of the true labels in the 2-D embedding (higher = cleaner clusters)
+from sklearn.metrics import silhouette_score
+print("\nSilhouette score of true digit labels in each 2-D embedding:")
+for name, emb in results.items():
+    print(f"  {name:18s} {silhouette_score(emb, y):6.3f}")
